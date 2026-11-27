@@ -1,0 +1,17 @@
+{
+  "name": "モバイル1 仕入れ判断",
+  "short_name": "モバイル1",
+  "description": "店頭で商品名・型番・仕入価格を入れて、売り先ごとの手取り利益と買い判定を出すアプリ",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
