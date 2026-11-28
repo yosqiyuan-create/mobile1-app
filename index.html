@@ -75,8 +75,6 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
   cursor:pointer;
 }
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.btn.merc{background:#ff4b4b;border-color:#ff4b4b;color:#fff}
-.btn.ebay{background:#0064d2;border-color:#0064d2;color:#fff}
 .btn.ai{background:#7c3aed;border-color:#7c3aed;color:#fff}
 .btn.small{padding:7px 10px;font-size:13px;border-radius:9px}
 .btn.danger{color:var(--skip)}
@@ -190,7 +188,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 </head>
 <body>
 <header>
-  <div><h1>モバイル1 <span class="by">by Urushihara</span> <span class="ver" id="verTag">v1.5.0</span></h1><div class="sub">店頭仕入れ判断</div></div>
+  <div><h1>モバイル1 <span class="by">by Urushihara</span> <span class="ver" id="verTag">v1.6.0</span></h1><div class="sub">店頭仕入れ判断</div></div>
   <button class="btn small" id="btnClear" style="background:transparent;color:#fff;border-color:#334155">クリア</button>
 </header>
 <div id="updBar" hidden><span id="updMsg">新しいバージョンがあります</span><button type="button" id="btnUpdate">更新</button></div>
@@ -229,11 +227,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 
   <div class="card">
     <h2>相場チェック</h2>
-    <div class="btns">
-      <a class="btn merc" id="lnkMerc" href="#" target="_blank" rel="noopener">メルカリ 売り切れ</a>
-      <a class="btn ebay" id="lnkEbay" href="#" target="_blank" rel="noopener">eBay Sold</a>
-      <button class="btn ai wide" id="btnAI">AI</button>
-    </div>
+    <button class="btn ai" id="btnAI" style="width:100%;padding:15px;font-size:17px">AI</button>
   </div>
 
   <div class="card">
@@ -437,13 +431,7 @@ function updateLinks(){
   $('janLinks').hidden = !jn;
   if(jn){ $('lnkJanG').href = 'https://www.google.com/search?q=' + encodeURIComponent(jn); $('lnkJanM').href = 'https://jp.mercari.com/search?keyword=' + encodeURIComponent(jn); }
   else { $('janStat').hidden = true; }
-  const ebayKw = [(F.model||'').trim() || (F.jan||'').trim(), F.name.trim()].filter(Boolean).join(' ');
-  $('lnkMerc').href = 'https://jp.mercari.com/search?keyword=' + encodeURIComponent(kw) + '&status=sold_out';
-  $('lnkEbay').href = 'https://www.ebay.com/sch/i.html?_nkw=' + encodeURIComponent(ebayKw) + '&LH_Sold=1&LH_Complete=1';
 }
-['lnkMerc','lnkEbay'].forEach(id => $(id).addEventListener('click', e => {
-  if(!keyword()){ e.preventDefault(); toast('商品名か型番を入れてください'); }
-}));
 
 // ---------- calc ----------
 function judge(profit, rate){
@@ -960,7 +948,7 @@ document.addEventListener('visibilitychange', () => { if(document.hidden && scan
 fillForm(); decidePrice(); lookupPast(); compute(); updateLinks();
 
 // ---------- 更新の確認 ----------
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 $('curVer').textContent = 'v' + APP_VERSION;
 const verGT = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for(let i=0;i<3;i++){ if((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); } return false; };

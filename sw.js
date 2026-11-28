@@ -1,5 +1,5 @@
 // モバイル1 service worker: アプリ本体だけをキャッシュしてオフラインでも開けるようにする
-const CACHE = 'mobile1-v1.5.0';
+const CACHE = 'mobile1-v1.6.0';
 const ASSETS = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './vendor/zxing.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(a => new Request(a, {cache: 'reload'})))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
