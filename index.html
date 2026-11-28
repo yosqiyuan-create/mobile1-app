@@ -103,8 +103,13 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .plat .profit{font-size:22px;font-weight:800;white-space:nowrap}
 .plat .profit.pos{color:var(--buy)} .plat .profit.neg{color:var(--skip)}
 .plat .detail{font-size:12px;color:var(--muted);margin-top:2px}
-.plat .ov{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:var(--muted)}
-.plat .ov input{width:120px;padding:6px 8px;font-size:15px}
+.f{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+.pview{min-height:45px;padding:8px 12px;border-radius:10px;border:1px dashed var(--line);display:flex;flex-direction:column;justify-content:center}
+.pview .pv{font-size:18px;font-weight:800;line-height:1.2}
+.pview .ps{font-size:11px;color:var(--muted)}
+#verdict.hold{background:var(--card);border-color:var(--line);color:var(--muted)}
+#verdict.hold .big{font-size:30px;letter-spacing:.04em}
+.tag.hold{background:var(--line);color:var(--muted)}
 .tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px}
 .tag.buy{background:var(--buy-bg);color:var(--buy)}
 .tag.maybe{background:var(--maybe-bg);color:var(--maybe)}
@@ -185,7 +190,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 </head>
 <body>
 <header>
-  <div><h1>モバイル1 <span class="by">by Urushihara</span> <span class="ver" id="verTag">v1.4.0</span></h1><div class="sub">店頭仕入れ判断</div></div>
+  <div><h1>モバイル1 <span class="by">by Urushihara</span> <span class="ver" id="verTag">v1.5.0</span></h1><div class="sub">店頭仕入れ判断</div></div>
   <button class="btn small" id="btnClear" style="background:transparent;color:#fff;border-color:#334155">クリア</button>
 </header>
 <div id="updBar" hidden><span id="updMsg">新しいバージョンがあります</span><button type="button" id="btnUpdate">更新</button></div>
@@ -208,8 +213,8 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
         <div class="yen"><input type="number" id="cost" inputmode="numeric"></div>
       </div>
       <div>
-        <label class="f" for="price">想定売値</label>
-        <div class="yen"><input type="number" id="price" inputmode="numeric"></div>
+        <div class="f">想定売値</div>
+        <div class="pview" id="priceView" aria-live="polite"></div>
       </div>
     </div>
     <label class="f">状態</label>
@@ -246,7 +251,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   <div class="card">
     <h2>売り先別の手取り利益（儲かる順）</h2>
     <div id="plats"></div>
-    <p class="muted" style="margin:8px 0 0">手取り利益 ＝ 売値 − 販売手数料 − 送料 − 仕入価格。利益率は売値に対する割合。売り先ごとの売値は欄に入れると個別に変えられます。</p>
+    <p class="muted" style="margin:8px 0 0">手取り利益 ＝ 売値 − 販売手数料 − 送料 − 仕入価格。利益率は売値に対する割合。</p>
   </div>
 
   <button class="btn primary" id="btnSave" style="width:100%;padding:15px;font-size:16px">履歴に保存</button>
@@ -407,12 +412,23 @@ function seg(el, items, cur, onPick){
 
 // ---------- form ----------
 function fillForm(){
-  $('name').value=F.name; $('model').value=F.model; $('jan').value=F.jan||''; $('aiAns').value=F.ai||''; $('cost').value=F.cost; $('price').value=F.price; $('memo').value=F.memo;
+  $('name').value=F.name; $('model').value=F.model; $('jan').value=F.jan||''; $('aiAns').value=F.ai||''; $('cost').value=F.cost; $('memo').value=F.memo;
   seg($('cond'), CONDS.map(c=>[c,c]), F.cond, v=>{F.cond=v; changed();});
   seg($('size'), SIZES, F.size, v=>{F.size=v; changed();});
 }
-['name','model','jan','cost','price','memo'].forEach(k => $(k).addEventListener('input', e => { F[k]=e.target.value; changed(); }));
-function changed(){ save(KD, F); lookupPast(); compute(); updateLinks(); }
+['name','model','jan','cost','memo'].forEach(k => $(k).addEventListener('input', e => { F[k]=e.target.value; changed(); }));
+function changed(){ decidePrice(); save(KD, F); lookupPast(); compute(); updateLinks(); }
+// 想定売値はアプリが決める：①同じ商品の蓄積相場（最新）→ ②貼られたAIの回答 → ③なし（判定保留）
+let priceSrc = '';
+function decidePrice(){
+  const ms = keyword() ? M.filter(sameItem) : [];
+  if(ms.length){ F.price = String(ms[0].price); priceSrc = (ms[0].source === 'AI' ? 'AIで調べた相場' : '蓄積した相場') + '・' + fmtDate(ms[0].date); }
+  else if(isFinite(num(F.aiPrice))){ F.price = String(num(F.aiPrice)); priceSrc = 'AIの回答'; }
+  else { F.price = ''; priceSrc = ''; }
+  const pv = $('priceView');
+  if(F.price){ pv.innerHTML = '<span class="pv">' + yen(num(F.price)) + '</span><span class="ps">' + esc(priceSrc) + '</span>'; }
+  else { pv.innerHTML = '<span class="ps">相場データなし</span>'; }
+}
 
 function keyword(){ const k = [F.name, F.model].map(s=>(s||'').trim()).filter(Boolean).join(' '); return k || (F.jan||'').trim(); }
 function updateLinks(){
@@ -435,11 +451,11 @@ function judge(profit, rate){
   if(profit >= S.maybeProfit) return 'maybe';
   return 'skip';
 }
-const JL = {buy:'買い', maybe:'微妙', skip:'見送り'};
+const JL = {buy:'買い', maybe:'微妙', skip:'見送り', hold:'判定保留'};
 function results(){
   const cost = num(F.cost) || 0, base = num(F.price);
   return S.plats.filter(p=>p.on).map(p => {
-    const ovv = F.ov && F.ov[p.id]; const price = (ovv!==undefined && ovv!=='' && isFinite(num(ovv))) ? num(ovv) : base;
+    const price = base;
     if(!isFinite(price) || price<=0) return {p, price:NaN};
     const fee = Math.floor(price * (num(p.fee)||0) / 100);
     const ship = num(p[F.size]) || 0;
@@ -452,29 +468,25 @@ function compute(){
   const R = results(), best = R.find(r=>isFinite(r.profit));
   const v = $('verdict');
   if(!best){
-    v.className='none'; v.innerHTML='<div class="big">売値を入れてください</div><div class="why">想定売値を入れると判定します</div>';
+    v.className='hold'; v.innerHTML='<div class="big">判定保留</div><div class="why">相場データがまだありません。AIボタンで調べてください</div>';
   } else {
     v.className = best.j;
     v.innerHTML = `<div class="big">${JL[best.j]}</div><div class="why">最高：${esc(best.p.name)} で 利益 ${yen(best.profit)}・利益率 ${best.rate.toFixed(1)}%<br><span style="opacity:.8">基準：利益${yen(S.buyProfit)}以上 かつ 利益率${S.buyRate}%以上で買い</span></div>`;
   }
   $('plats').innerHTML = R.length ? R.map((r,i) => {
     const has = isFinite(r.profit);
-    const ovv = (F.ov && F.ov[r.p.id]) || '';
     return `<div class="plat ${i===0&&has?'best':''}">
       <div class="top"><div><span class="rank">${i+1}</span><span class="name">${esc(r.p.name)}</span> ${has?`<span class="tag ${r.j}">${JL[r.j]}</span>`:''}</div>
       <div class="profit ${has?(r.profit>=0?'pos':'neg'):''}">${has?yen(r.profit):'—'}</div></div>
       ${has?`<div class="detail">売値 ${yen(r.price)} − 手数料 ${yen(r.fee)}（${r.p.fee}%）− 送料 ${yen(r.ship)} − 仕入 ${yen(num(F.cost)||0)}　｜　利益率 <b>${r.rate.toFixed(1)}%</b></div>`:''}
-      <div class="ov">この売り先の売値<input type="number" inputmode="numeric" data-ov="${esc(r.p.id)}" value="${esc(ovv)}" placeholder="${isFinite(num(F.price))?esc(num(F.price)):'共通'}">円</div>
     </div>`;
   }).join('') : '<p class="muted">設定で売り先を有効にしてください</p>';
-  $('plats').querySelectorAll('input[data-ov]').forEach(inp => {
-    inp.addEventListener('change', e => { F.ov = F.ov||{}; F.ov[e.target.dataset.ov] = e.target.value; save(KD,F); compute(); });
-  });
+
 }
 
 // ---------- clear ----------
 $('btnClear').addEventListener('click', () => {
-  F = {name:'',model:'',jan:'',cost:'',price:'',cond:F.cond,size:F.size,memo:'',ai:'',ov:{}}; editingId=null; autoKey=''; $('parseOut').innerHTML='';
+  F = {name:'',model:'',jan:'',cost:'',price:'',aiPrice:'',cond:F.cond,size:F.size,memo:'',ai:'',ov:{}}; editingId=null; autoKey=''; $('parseOut').innerHTML='';
   save(KD,F); fillForm(); changed(); $('btnSave').textContent='履歴に保存';
   document.querySelector('nav.tabs button[data-v="v-judge"]').click();
 });
@@ -492,7 +504,7 @@ function question(){
     '状態：' + F.cond,
     'サイズ：' + (SIZES.find(s=>s[0]===F.size)||['',''])[1],
   ];
-  if(isFinite(num(F.price))) lines.push('自分の想定売値：' + num(F.price).toLocaleString('ja-JP') + '円');
+  if(isFinite(num(F.price))) lines.push('蓄積済みの相場：' + num(F.price).toLocaleString('ja-JP') + '円');
   if(F.memo.trim()) lines.push('メモ：' + F.memo.trim());
   if((F.jan||'').trim() && (!F.name.trim() || !F.model.trim()))
     lines.push('', '商品名か型番が未入力です。JANコードから商品を特定し、回答の最初に「商品名：〇〇」「型番：〇〇」の形で書いてください。');
@@ -546,7 +558,7 @@ $('btnSave').addEventListener('click', () => {
     cost: isFinite(num(F.cost)) ? num(F.cost) : null,
     price: isFinite(num(F.price)) ? num(F.price) : null,
     cond: F.cond, size: F.size, memo: F.memo.trim(), ov: F.ov||{},
-    verdict: best ? best.j : null,
+    verdict: best ? best.j : 'hold',
     bestPlat: best ? best.p.name : null,
     profit: best ? Math.round(best.profit) : null,
     rate: best ? Math.round(best.rate*10)/10 : null,
@@ -555,7 +567,6 @@ $('btnSave').addEventListener('click', () => {
   const i = H.findIndex(h=>h.id===rec.id);
   if(i>=0){ rec.bought = H[i].bought; rec.date = H[i].date; rec.updated = new Date().toISOString(); H[i] = rec; }
   else H.unshift(rec);
-  if(rec.price!=null) addMarket(rec.price, '手入力', '');
   if(save(KH, H)){ toast(i>=0 ? '履歴を更新しました' : '履歴に保存しました'); editingId = rec.id; $('btnSave').textContent='履歴を更新'; }
   else toast('保存できませんでした（プライベートモード等）');
 });
@@ -600,7 +611,7 @@ $('hlist').addEventListener('click', e => {
     if(b.dataset.confirm){ H = H.filter(x=>x.id!==id); save(KH,H); renderHist(); toast('削除しました'); }
     else { b.dataset.confirm='1'; b.textContent='もう一度で削除'; setTimeout(()=>{ if(b.isConnected){ delete b.dataset.confirm; b.textContent='削除'; } },3000); }
   } else if(act==='open'){
-    F = {name:h.name||'',model:h.model||'',jan:h.jan||'',cost:h.cost??'',price:h.price??'',cond:h.cond||'中古良',size:h.size||'s',memo:h.memo||'',ai:'',ov:h.ov||{}}; autoKey=itemKey(); $('parseOut').innerHTML='';
+    F = {name:h.name||'',model:h.model||'',jan:h.jan||'',cost:h.cost??'',price:'',aiPrice:'',cond:h.cond||'中古良',size:h.size||'s',memo:h.memo||'',ai:'',ov:h.ov||{}}; autoKey=itemKey(); $('parseOut').innerHTML='';
     editingId = h.id; save(KD,F); fillForm(); changed(); $('btnSave').textContent='履歴を更新';
     document.querySelector('nav.tabs button[data-v="v-judge"]').click();
   }
@@ -696,20 +707,16 @@ function lookupPast(){
     const lo = Math.min(...ps), hi = Math.max(...ps), latest = ms[0];
     html += `<div class="pbig">${yen(latest.price)}</div>
       <div class="muted">最新（${fmtDate(latest.date)}・${esc(latest.source)}）${ms.length>1?`／平均 ${yen(avg)}（${ms.length}件・${yen(lo)}〜${yen(hi)}）`:''}</div>
-      <div class="btns"><button class="btn small" data-use="${latest.price}">最新を使う</button>${ms.length>1?`<button class="btn small" data-use="${avg}">平均を使う</button>`:''}</div>`;
+      <div class="muted">想定売値には最新の相場を使っています</div>`;
     // 同じ商品で売値が空なら自動で入れる
-    const k = itemKey();
-    if(autoKey !== k && !isFinite(num(F.price))){ autoKey = k; F.price = String(latest.price); $('price').value = F.price; save(KD,F); toast('過去の相場を想定売値に入れました'); }
+
   }
   if(hs.length){
     html += '<div class="plist">' + hs.slice(0,3).map(h => `${fmtDate(h.date)}　${h.verdict?JL[h.verdict]:'—'}　仕入 ${h.cost!=null?yen(h.cost):'—'}${h.bought===true?'　買った':h.bought===false?'　買わなかった':''}`).join('<br>') + '</div>';
   }
   box.innerHTML = html; box.hidden = false;
 }
-$('past').addEventListener('click', e => {
-  const b = e.target.closest('button[data-use]'); if(!b) return;
-  F.price = b.dataset.use; $('price').value = F.price; save(KD,F); compute(); toast('想定売値に入れました');
-});
+
 
 // ---------- AIの回答から売値を読み取る ----------
 function toHalf(t){ return String(t||'').normalize('NFKC').replace(/[〜～~]/g,'〜').replace(/[−–—]/g,'-'); }
@@ -748,9 +755,9 @@ function parsePrices(text){
   return out.filter((c,i) => i === 0 || c.score >= 0).slice(0, 6);
 }
 function applyPrice(c){
-  F.price = String(c.val); $('price').value = F.price; save(KD,F);
+  F.aiPrice = String(c.val);
   addMarket(c.val, 'AI', c.line); autoKey = itemKey();
-  compute(); lookupPast();
+  changed();
 }
 // AIの回答の「商品名：」「型番：」を空欄に入れる
 function parseIdentity(text){
@@ -770,7 +777,7 @@ function runParse(showEmpty){
   if(!t.trim()){ out.innerHTML = ''; return; }
   const idf = parseIdentity(t);
   const cs = parsePrices(t);
-  if(!cs.length){ if(showEmpty) out.innerHTML = '<div class="res muted">' + (idf ? esc(idf) + '<br>' : '') + '金額（〇〇円）が見つかりませんでした。想定売値に手で入れてください。</div>'; return; }
+  if(!cs.length){ if(showEmpty) out.innerHTML = '<div class="res muted">' + (idf ? esc(idf) + '<br>' : '') + '金額（〇〇円）が見つかりませんでした。AIに「売れた価格の平均を〇〇円の形で」と聞き直してください。</div>'; return; }
   if(idf) setTimeout(() => { const d = document.createElement('div'); d.className = 'res'; d.textContent = idf; out.prepend(d); }, 0);
   applyPrice(cs[0]);
   const draw = sel => {
@@ -803,8 +810,8 @@ function onCode(code){
   if(navigator.vibrate) try{ navigator.vibrate(80); }catch(e){}
   const prev = (F.jan||'').trim();
   if(prev && prev !== code){ // 別の商品を読んだら、前の商品の名前・売値は消す
-    F.name=''; F.model=''; F.price=''; F.ov={}; F.ai=''; editingId=null; autoKey='';
-    $('name').value=''; $('model').value=''; $('price').value=''; $('aiAns').value=''; $('parseOut').innerHTML=''; $('btnSave').textContent='履歴に保存';
+    F.name=''; F.model=''; F.price=''; F.aiPrice=''; F.ov={}; F.ai=''; editingId=null; autoKey='';
+    $('name').value=''; $('model').value=''; $('aiAns').value=''; $('parseOut').innerHTML=''; $('btnSave').textContent='履歴に保存';
   }
   F.jan = code; $('jan').value = code;
   $('q').value = code;
@@ -950,10 +957,10 @@ $('scanClose').addEventListener('click', closeScan);
 document.addEventListener('visibilitychange', () => { if(document.hidden && scanStop) closeScan(); });
 
 // ---------- init ----------
-fillForm(); lookupPast(); compute(); updateLinks();
+fillForm(); decidePrice(); lookupPast(); compute(); updateLinks();
 
 // ---------- 更新の確認 ----------
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 $('curVer').textContent = 'v' + APP_VERSION;
 const verGT = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for(let i=0;i<3;i++){ if((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); } return false; };
