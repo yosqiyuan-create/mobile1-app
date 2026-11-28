@@ -125,6 +125,15 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .hitem .acts .on{background:var(--accent);border-color:var(--accent);color:#fff}
 
 /* settings table */
+.pcard{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;display:grid;gap:8px}
+.pcard .top{display:flex;gap:8px;align-items:center}
+.pcard .top input[type=text]{flex:1;min-width:0}
+.pcard input[type=checkbox]{width:22px;height:22px;flex:none}
+.pcard .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pcard .g3 label,.pcard .lab{font-size:11px;color:var(--muted);display:block;margin-bottom:2px}
+.pcard input,.pcard select{padding:8px;font-size:15px;border-radius:8px}
+.pcard .feerow{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;align-items:end}
+.plat .detail .plus{color:var(--buy)}
 .ptable{width:100%;border-collapse:collapse;font-size:13px}
 .ptable th{font-weight:600;color:var(--muted);text-align:left;padding:4px 3px;font-size:11px}
 .ptable td{padding:3px}
@@ -188,7 +197,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 </head>
 <body>
 <header>
-  <div><h1>モバイル1 <span class="by">by Urushihara</span> <span class="ver" id="verTag">v1.6.0</span></h1><div class="sub">店頭仕入れ判断</div></div>
+  <div><h1>モバイル1 <span class="by">by Urushihara</span> <span class="ver" id="verTag">v1.7.0</span></h1><div class="sub">店頭仕入れ判断</div></div>
   <button class="btn small" id="btnClear" style="background:transparent;color:#fff;border-color:#334155">クリア</button>
 </header>
 <div id="updBar" hidden><span id="updMsg">新しいバージョンがあります</span><button type="button" id="btnUpdate">更新</button></div>
@@ -245,7 +254,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   <div class="card">
     <h2>売り先別の手取り利益（儲かる順）</h2>
     <div id="plats"></div>
-    <p class="muted" style="margin:8px 0 0">手取り利益 ＝ 売値 − 販売手数料 − 送料 − 仕入価格。利益率は売値に対する割合。</p>
+    <p class="muted" style="margin:8px 0 0">手取り利益 ＝ 売値 ＋ もらう送料 − 販売手数料 − 自分が払う送料 − 梱包材料費 − その他経費 − 仕入価格。利益率は売値に対する割合。</p>
   </div>
 
   <button class="btn primary" id="btnSave" style="width:100%;padding:15px;font-size:16px">履歴に保存</button>
@@ -275,17 +284,21 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 
   <div class="card">
     <h2>売り先・手数料・送料</h2>
-    <div class="scroll-x">
-      <table class="ptable">
-        <thead><tr><th>使う</th><th>売り先</th><th>手数料%</th><th>送料 小型</th><th>中型</th><th>大型</th><th></th></tr></thead>
-        <tbody id="ptbody"></tbody>
-      </table>
-    </div>
+    <div id="ptbody"></div>
     <div style="display:flex;gap:8px;margin-top:10px">
       <button class="btn small" id="btnAddPlat">＋ 売り先を追加</button>
       <button class="btn small" id="btnResetPlat">初期値に戻す</button>
     </div>
-    <p class="muted">初期値は目安です（2026年時点の一般的な料率・らくらく系配送の概算）。実際の料金に合わせて直してください。送料は円。</p>
+    <p class="muted">初期値は目安です（2026年時点の一般的な料率・らくらく系配送の概算）。実際の料金に合わせて直してください。金額は円。</p>
+  </div>
+
+  <div class="card">
+    <h2>経費（1件あたり）</h2>
+    <div class="row2">
+      <div><label class="f" for="sPack">梱包材料費</label><div class="yen"><input type="number" id="sPack" inputmode="numeric"></div></div>
+      <div><label class="f" for="sOther">その他経費</label><div class="yen"><input type="number" id="sOther" inputmode="numeric"></div></div>
+    </div>
+    <p class="muted">どの売り先でも手取りから引きます。人件費は含めません。</p>
   </div>
 
   <div class="card">
@@ -360,12 +373,14 @@ const KS = 'mobile1.settings.v1', KH = 'mobile1.history.v1', KD = 'mobile1.draft
 const CONDS = ['新品','中古良','中古中','難あり'];
 const SIZES = [['s','小型'],['m','中型'],['l','大型']];
 const DEFAULT_PLATS = [
-  {id:'mercari', name:'メルカリ', fee:10,  s:210,  m:750,  l:1600, on:true},
-  {id:'rakuma',  name:'ラクマ',   fee:10,  s:200,  m:700,  l:1500, on:true},
-  {id:'yahuoku', name:'ヤフオク', fee:10,  s:230,  m:800,  l:1700, on:true},
-  {id:'ebay',    name:'eBay',     fee:20,  s:1500, m:3500, l:7000, on:true},
+  {id:'mercari', name:'メルカリ', fee:10,  s:210,  m:750,  l:1600, ship:'self', on:true},
+  {id:'rakuma',  name:'ラクマ',   fee:10,  s:200,  m:700,  l:1500, ship:'self', on:true},
+  {id:'yahuoku', name:'ヤフオク', fee:10,  s:230,  m:800,  l:1700, ship:'self', on:true},
+  {id:'ebay',    name:'eBay',     fee:20,  s:1500, m:3500, l:7000, ship:'charge', rs:1500, rm:3500, rl:7000, on:true},
 ];
-const DEFAULT_SETTINGS = {buyProfit:1000, buyRate:30, maybeProfit:300, muse:'https://muse.ai', plats:DEFAULT_PLATS};
+// 送料の扱い：self=送料込み（自分が払う） buyer=買い手負担 charge=送料を別途もらう
+const SHIP = {self:'送料込み（自分が払う）', buyer:'買い手負担（着払いなど）', charge:'送料を別途もらう'};
+const DEFAULT_SETTINGS = {buyProfit:1000, buyRate:30, maybeProfit:300, packCost:0, otherCost:0, muse:'https://muse.ai', plats:DEFAULT_PLATS};
 
 // ---------- storage (never throw) ----------
 function load(k, fb){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; }catch(e){ return fb; } }
@@ -375,6 +390,9 @@ const clone = o => JSON.parse(JSON.stringify(o));
 let S = Object.assign(clone(DEFAULT_SETTINGS), load(KS, {}));
 if(!S.muse) S.muse = DEFAULT_SETTINGS.muse;
 if(!Array.isArray(S.plats) || !S.plats.length) S.plats = clone(DEFAULT_PLATS);
+S.plats.forEach(p => { // 以前の設定からの移行
+  if(!SHIP[p.ship]){ if(p.id === 'ebay'){ p.ship = 'charge'; p.rs = p.s; p.rm = p.m; p.rl = p.l; } else p.ship = 'self'; }
+});
 let H = load(KH, []); if(!Array.isArray(H)) H = [];
 let M = load(KM, []); if(!Array.isArray(M)) M = [];
 let J = load(KJ, {}); if(!J || typeof J !== 'object' || Array.isArray(J)) J = {};
@@ -446,10 +464,13 @@ function results(){
     const price = base;
     if(!isFinite(price) || price<=0) return {p, price:NaN};
     const fee = Math.floor(price * (num(p.fee)||0) / 100);
-    const ship = num(p[F.size]) || 0;
-    const profit = price - fee - ship - cost;
+    const ship = num(p[F.size]) || 0;                                  // 実費の送料
+    const shipIn = p.ship === 'charge' ? (num(p['r' + F.size]) || 0) : 0; // もらう送料
+    const shipOut = p.ship === 'buyer' ? 0 : ship;                        // 自分が払う送料
+    const pack = num(S.packCost) || 0, other = num(S.otherCost) || 0;
+    const profit = price + shipIn - fee - shipOut - pack - other - cost;
     const rate = profit / price * 100;
-    return {p, price, fee, ship, profit, rate, j: judge(profit, rate)};
+    return {p, price, fee, ship, shipIn, shipOut, pack, other, profit, rate, j: judge(profit, rate)};
   }).sort((a,b) => (isFinite(b.profit)?b.profit:-1e12) - (isFinite(a.profit)?a.profit:-1e12));
 }
 function compute(){
@@ -466,7 +487,11 @@ function compute(){
     return `<div class="plat ${i===0&&has?'best':''}">
       <div class="top"><div><span class="rank">${i+1}</span><span class="name">${esc(r.p.name)}</span> ${has?`<span class="tag ${r.j}">${JL[r.j]}</span>`:''}</div>
       <div class="profit ${has?(r.profit>=0?'pos':'neg'):''}">${has?yen(r.profit):'—'}</div></div>
-      ${has?`<div class="detail">売値 ${yen(r.price)} − 手数料 ${yen(r.fee)}（${r.p.fee}%）− 送料 ${yen(r.ship)} − 仕入 ${yen(num(F.cost)||0)}　｜　利益率 <b>${r.rate.toFixed(1)}%</b></div>`:''}
+      ${has?`<div class="detail">売値 ${yen(r.price)} − 手数料 ${yen(r.fee)}（${r.p.fee}%）${
+        r.p.ship==='self' ? ` − 送料 ${yen(r.shipOut)}（送料込み・自分が払う）`
+        : r.p.ship==='buyer' ? ` − 送料 0円（買い手負担）`
+        : ` <span class="plus">${r.shipIn-r.ship>=0?'＋':'−'} 送料差額 ${yen(Math.abs(r.shipIn-r.ship))}</span>（もらう ${yen(r.shipIn)} − 実費 ${yen(r.ship)}）`
+      } − 梱包材料 ${yen(r.pack)} − その他経費 ${yen(r.other)} − 仕入 ${yen(num(F.cost)||0)}　｜　利益率 <b>${r.rate.toFixed(1)}%</b></div>`:''}
     </div>`;
   }).join('') : '<p class="muted">設定で売り先を有効にしてください</p>';
 
@@ -498,6 +523,7 @@ function question(){
     lines.push('', '商品名か型番が未入力です。JANコードから商品を特定し、回答の最初に「商品名：〇〇」「型番：〇〇」の形で書いてください。');
   lines.push('',
     'この商品の売れた価格（販売済み・落札済み）の平均を調べ、売り先ごと（' + S.plats.filter(p=>p.on).map(p=>p.name).join('／') + '）に販売手数料と送料を引いた手取り（仕入価格を引いた利益と利益率）と、買って良いかの判断をください。',
+    '送料の扱い：' + S.plats.filter(p=>p.on).map(p=>p.name + '＝' + SHIP[p.ship]).join('、') + '。1件あたりの経費：梱包材料費' + (num(S.packCost)||0) + '円・その他経費' + (num(S.otherCost)||0) + '円。',
     '参考までに私の判断基準は「利益' + S.buyProfit.toLocaleString('ja-JP') + '円以上 かつ 利益率' + S.buyRate + '%以上なら買い」です。');
   return lines.join('\n');
 }
@@ -609,14 +635,15 @@ $('hlist').addEventListener('click', e => {
 function saveS(){ save(KS,S); compute(); }
 function renderSettings(){
   $('sBuyProfit').value=S.buyProfit; $('sBuyRate').value=S.buyRate; $('sMaybeProfit').value=S.maybeProfit; $('sMuse').value=S.muse||''; $('sRakId').value=S.rakutenId||''; $('sRakKey').value=S.rakutenKey||''; $('dictCount').textContent='自前辞書：' + Object.keys(J).length + '件';
-  $('ptbody').innerHTML = S.plats.map((p,i) => `<tr data-i="${i}">
-    <td><input type="checkbox" data-k="on" ${p.on?'checked':''}></td>
-    <td><input type="text" class="nm" data-k="name" value="${esc(p.name)}"></td>
-    <td><input type="number" class="num" inputmode="decimal" data-k="fee" value="${esc(p.fee)}"></td>
-    <td><input type="number" class="num" inputmode="numeric" data-k="s" value="${esc(p.s)}"></td>
-    <td><input type="number" class="num" inputmode="numeric" data-k="m" value="${esc(p.m)}"></td>
-    <td><input type="number" class="num" inputmode="numeric" data-k="l" value="${esc(p.l)}"></td>
-    <td><button class="btn small danger" data-del="${i}" aria-label="削除">×</button></td></tr>`).join('');
+  $('sPack').value = S.packCost||0; $('sOther').value = S.otherCost||0;
+  const n3 = (p, pre, lab) => `<div class="g3">${SIZES.map(([k,l]) => `<div><label>${lab}${l}</label><input type="number" inputmode="numeric" data-k="${pre}${k}" value="${esc(p[pre+k] ?? '')}"></div>`).join('')}</div>`;
+  $('ptbody').innerHTML = S.plats.map((p,i) => `<div class="pcard" data-i="${i}">
+    <div class="top"><input type="checkbox" data-k="on" ${p.on?'checked':''} aria-label="使う"><input type="text" data-k="name" value="${esc(p.name)}" aria-label="売り先の名前"><button class="btn small danger" data-del="${i}" aria-label="削除">×</button></div>
+    <div class="feerow"><div><span class="lab">手数料%</span><input type="number" inputmode="decimal" data-k="fee" value="${esc(p.fee)}"></div>
+      <div><span class="lab">送料の扱い</span><select data-k="ship">${Object.entries(SHIP).map(([k,l]) => `<option value="${k}" ${p.ship===k?'selected':''}>${l}</option>`).join('')}</select></div></div>
+    ${p.ship==='buyer' ? '<div class="muted" style="margin:0">送料は手取りから引きません。</div>' : n3(p, '', '実費の送料 ')}
+    ${p.ship==='charge' ? n3(p, 'r', 'もらう送料 ') : ''}
+  </div>`).join('');
 }
 [['sBuyProfit','buyProfit'],['sBuyRate','buyRate'],['sMaybeProfit','maybeProfit']].forEach(([id,k]) =>
   $(id).addEventListener('input', e => { const n=num(e.target.value); if(isFinite(n)){ S[k]=n; saveS(); } }));
@@ -629,22 +656,28 @@ $('btnDictWipe').addEventListener('click', e => {
   J={}; save(KJ,J); delete b.dataset.confirm; b.textContent='自前辞書を全削除'; $('dictCount').textContent='自前辞書：0件'; toast('自前辞書を削除しました');
 });
 $('ptbody').addEventListener('input', e => {
-  const tr = e.target.closest('tr'); if(!tr) return; const p = S.plats[+tr.dataset.i], k = e.target.dataset.k;
-  if(k==='on') p.on = e.target.checked; else if(k==='name') p.name = e.target.value; else { const n=num(e.target.value); p[k] = isFinite(n)?n:0; }
+  const c = e.target.closest('[data-i]'); if(!c) return; const p = S.plats[+c.dataset.i], k = e.target.dataset.k; if(!k) return;
+  if(k==='on') p.on = e.target.checked; else if(k==='name') p.name = e.target.value;
+  else if(k==='ship') return; else { const n=num(e.target.value); p[k] = isFinite(n)?n:0; }
   saveS();
 });
-$('ptbody').addEventListener('change', e => { if(e.target.dataset.k==='on'){ S.plats[+e.target.closest('tr').dataset.i].on = e.target.checked; saveS(); } });
+$('ptbody').addEventListener('change', e => {
+  const c = e.target.closest('[data-i]'); if(!c) return; const p = S.plats[+c.dataset.i], k = e.target.dataset.k;
+  if(k==='on'){ p.on = e.target.checked; saveS(); }
+  if(k==='ship'){ p.ship = e.target.value; if(p.ship==='charge'){ ['s','m','l'].forEach(z => { if(p['r'+z]==null) p['r'+z] = p[z]; }); } saveS(); renderSettings(); }
+});
+[['sPack','packCost'],['sOther','otherCost']].forEach(([id,k]) => $(id).addEventListener('input', e => { const n=num(e.target.value); S[k] = isFinite(n)&&n>=0 ? n : 0; saveS(); }));
 $('ptbody').addEventListener('click', e => {
   const b = e.target.closest('button[data-del]'); if(!b) return;
   if(S.plats.length<=1){ toast('売り先は1つ以上必要です'); return; }
   S.plats.splice(+b.dataset.del,1); saveS(); renderSettings();
 });
-$('btnAddPlat').addEventListener('click', () => { S.plats.push({id:'p'+Date.now().toString(36), name:'新しい売り先', fee:10, s:200, m:800, l:1600, on:true}); saveS(); renderSettings(); });
+$('btnAddPlat').addEventListener('click', () => { S.plats.push({id:'p'+Date.now().toString(36), name:'新しい売り先', fee:10, s:200, m:800, l:1600, ship:'self', on:true}); saveS(); renderSettings(); });
 $('btnResetPlat').addEventListener('click', e => {
   const b=e.currentTarget;
   if(!b.dataset.confirm){ b.dataset.confirm='1'; b.textContent='もう一度で初期化'; setTimeout(()=>{delete b.dataset.confirm; b.textContent='初期値に戻す';},3000); return; }
   delete b.dataset.confirm; b.textContent='初期値に戻す';
-  S.plats = clone(DEFAULT_PLATS); S.buyProfit=1000; S.buyRate=30; S.maybeProfit=300; saveS(); renderSettings(); toast('初期値に戻しました');
+  S.plats = clone(DEFAULT_PLATS); S.buyProfit=1000; S.buyRate=30; S.maybeProfit=300; S.packCost=0; S.otherCost=0; saveS(); renderSettings(); toast('初期値に戻しました');
 });
 $('btnExport').addEventListener('click', async () => {
   const t = JSON.stringify({history:H, market:M, jandict:J}, null, 1);
@@ -948,7 +981,7 @@ document.addEventListener('visibilitychange', () => { if(document.hidden && scan
 fillForm(); decidePrice(); lookupPast(); compute(); updateLinks();
 
 // ---------- 更新の確認 ----------
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 $('curVer').textContent = 'v' + APP_VERSION;
 const verGT = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for(let i=0;i<3;i++){ if((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); } return false; };
