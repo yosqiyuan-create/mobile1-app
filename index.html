@@ -175,6 +175,9 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 #updBar{position:sticky;top:calc(env(safe-area-inset-top) + 58px);z-index:4;display:flex;align-items:center;justify-content:space-between;gap:10px;
   background:var(--accent);color:#fff;padding:10px 16px;font-size:14px;font-weight:600}
 #updBar button{flex:none;border:0;border-radius:10px;background:#fff;color:var(--accent);font-weight:800;font-size:15px;padding:8px 16px}
+.janstat{font-size:13px;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--input);border:1px solid var(--line)}
+.janstat.ok{color:var(--buy)}.janstat.ng{color:var(--maybe)}
+.janlinks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);
   background:#111827;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:.95}
@@ -182,7 +185,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 </head>
 <body>
 <header>
-  <div><h1>モバイル1 <span class="by">by Urushihara</span> <span class="ver" id="verTag">v1.2.0</span></h1><div class="sub">店頭仕入れ判断</div></div>
+  <div><h1>モバイル1 <span class="by">by Urushihara</span> <span class="ver" id="verTag">v1.4.0</span></h1><div class="sub">店頭仕入れ判断</div></div>
   <button class="btn small" id="btnClear" style="background:transparent;color:#fff;border-color:#334155">クリア</button>
 </header>
 <div id="updBar" hidden><span id="updMsg">新しいバージョンがあります</span><button type="button" id="btnUpdate">更新</button></div>
@@ -197,6 +200,8 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
     <input type="text" id="model" autocomplete="off" autocapitalize="characters">
     <label class="f" for="jan">JANコード</label>
     <div class="janrow"><input type="text" id="jan" inputmode="numeric" autocomplete="off"><button type="button" class="btn" id="btnScan" aria-label="バーコードを読み取る"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>読み取り</button></div>
+    <div class="janstat" id="janStat" hidden></div>
+    <div class="janlinks" id="janLinks" hidden><span class="muted">番号で検索：</span><a class="btn small" id="lnkJanG" target="_blank" rel="noopener">Google</a><a class="btn small" id="lnkJanM" target="_blank" rel="noopener">メルカリ</a></div>
     <div class="row2">
       <div>
         <label class="f" for="cost">仕入価格（値札）</label>
@@ -285,6 +290,16 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   </div>
 
   <div class="card">
+    <h2>JANコードから商品名を引く</h2>
+    <label class="f" for="sRakId">楽天ウェブサービスのアプリID</label>
+    <input type="text" id="sRakId" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <label class="f" for="sRakKey">楽天のアクセスキー（発行されている場合のみ）</label>
+    <input type="text" id="sRakKey" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <p class="muted">引く順番：①この端末の自前辞書 → ②本（978/979で始まるJAN）は openBD → ③楽天市場の商品検索（アプリIDが空なら飛ばします）。外部に送るのはJANコードの番号だけです。自前辞書は端末内だけに保存します。</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="muted" id="dictCount"></span><button class="btn small danger" id="btnDictWipe">自前辞書を全削除</button></div>
+  </div>
+
+  <div class="card">
     <h2>AI</h2>
     <label class="f" for="sMuse">「AI」ボタンで開くURL（アプリのURLスキームも可）</label>
     <input type="url" id="sMuse" autocapitalize="off" autocomplete="off">
@@ -342,7 +357,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <script>
 (function(){
 'use strict';
-const KS = 'mobile1.settings.v1', KH = 'mobile1.history.v1', KD = 'mobile1.draft.v1', KM = 'mobile1.market.v1';
+const KS = 'mobile1.settings.v1', KH = 'mobile1.history.v1', KD = 'mobile1.draft.v1', KM = 'mobile1.market.v1', KJ = 'mobile1.jandict.v1';
 const CONDS = ['新品','中古良','中古中','難あり'];
 const SIZES = [['s','小型'],['m','中型'],['l','大型']];
 const DEFAULT_PLATS = [
@@ -363,6 +378,7 @@ if(!S.muse) S.muse = DEFAULT_SETTINGS.muse;
 if(!Array.isArray(S.plats) || !S.plats.length) S.plats = clone(DEFAULT_PLATS);
 let H = load(KH, []); if(!Array.isArray(H)) H = [];
 let M = load(KM, []); if(!Array.isArray(M)) M = [];
+let J = load(KJ, {}); if(!J || typeof J !== 'object' || Array.isArray(J)) J = {};
 let F = Object.assign({name:'',model:'',jan:'',cost:'',price:'',cond:'中古良',size:'s',memo:'',ai:'',ov:{}}, load(KD, {}));
 let editingId = null;
 
@@ -401,6 +417,10 @@ function changed(){ save(KD, F); lookupPast(); compute(); updateLinks(); }
 function keyword(){ const k = [F.name, F.model].map(s=>(s||'').trim()).filter(Boolean).join(' '); return k || (F.jan||'').trim(); }
 function updateLinks(){
   const kw = keyword();
+  const jn = (F.jan||'').trim();
+  $('janLinks').hidden = !jn;
+  if(jn){ $('lnkJanG').href = 'https://www.google.com/search?q=' + encodeURIComponent(jn); $('lnkJanM').href = 'https://jp.mercari.com/search?keyword=' + encodeURIComponent(jn); }
+  else { $('janStat').hidden = true; }
   const ebayKw = [(F.model||'').trim() || (F.jan||'').trim(), F.name.trim()].filter(Boolean).join(' ');
   $('lnkMerc').href = 'https://jp.mercari.com/search?keyword=' + encodeURIComponent(kw) + '&status=sold_out';
   $('lnkEbay').href = 'https://www.ebay.com/sch/i.html?_nkw=' + encodeURIComponent(ebayKw) + '&LH_Sold=1&LH_Complete=1';
@@ -474,6 +494,8 @@ function question(){
   ];
   if(isFinite(num(F.price))) lines.push('自分の想定売値：' + num(F.price).toLocaleString('ja-JP') + '円');
   if(F.memo.trim()) lines.push('メモ：' + F.memo.trim());
+  if((F.jan||'').trim() && (!F.name.trim() || !F.model.trim()))
+    lines.push('', '商品名か型番が未入力です。JANコードから商品を特定し、回答の最初に「商品名：〇〇」「型番：〇〇」の形で書いてください。');
   lines.push('',
     'この商品の売れた価格（販売済み・落札済み）の平均を調べ、売り先ごと（' + S.plats.filter(p=>p.on).map(p=>p.name).join('／') + '）に販売手数料と送料を引いた手取り（仕入価格を引いた利益と利益率）と、買って良いかの判断をください。',
     '参考までに私の判断基準は「利益' + S.buyProfit.toLocaleString('ja-JP') + '円以上 かつ 利益率' + S.buyRate + '%以上なら買い」です。');
@@ -587,7 +609,7 @@ $('hlist').addEventListener('click', e => {
 // ---------- settings ----------
 function saveS(){ save(KS,S); compute(); }
 function renderSettings(){
-  $('sBuyProfit').value=S.buyProfit; $('sBuyRate').value=S.buyRate; $('sMaybeProfit').value=S.maybeProfit; $('sMuse').value=S.muse||'';
+  $('sBuyProfit').value=S.buyProfit; $('sBuyRate').value=S.buyRate; $('sMaybeProfit').value=S.maybeProfit; $('sMuse').value=S.muse||''; $('sRakId').value=S.rakutenId||''; $('sRakKey').value=S.rakutenKey||''; $('dictCount').textContent='自前辞書：' + Object.keys(J).length + '件';
   $('ptbody').innerHTML = S.plats.map((p,i) => `<tr data-i="${i}">
     <td><input type="checkbox" data-k="on" ${p.on?'checked':''}></td>
     <td><input type="text" class="nm" data-k="name" value="${esc(p.name)}"></td>
@@ -600,6 +622,13 @@ function renderSettings(){
 [['sBuyProfit','buyProfit'],['sBuyRate','buyRate'],['sMaybeProfit','maybeProfit']].forEach(([id,k]) =>
   $(id).addEventListener('input', e => { const n=num(e.target.value); if(isFinite(n)){ S[k]=n; saveS(); } }));
 $('sMuse').addEventListener('input', e => { S.muse = e.target.value.trim(); saveS(); });
+$('sRakId').addEventListener('input', e => { S.rakutenId = e.target.value.trim(); saveS(); });
+$('sRakKey').addEventListener('input', e => { S.rakutenKey = e.target.value.trim(); saveS(); });
+$('btnDictWipe').addEventListener('click', e => {
+  const b=e.currentTarget;
+  if(!b.dataset.confirm){ b.dataset.confirm='1'; b.textContent='もう一度で全削除'; setTimeout(()=>{delete b.dataset.confirm; b.textContent='自前辞書を全削除';},3000); return; }
+  J={}; save(KJ,J); delete b.dataset.confirm; b.textContent='自前辞書を全削除'; $('dictCount').textContent='自前辞書：0件'; toast('自前辞書を削除しました');
+});
 $('ptbody').addEventListener('input', e => {
   const tr = e.target.closest('tr'); if(!tr) return; const p = S.plats[+tr.dataset.i], k = e.target.dataset.k;
   if(k==='on') p.on = e.target.checked; else if(k==='name') p.name = e.target.value; else { const n=num(e.target.value); p[k] = isFinite(n)?n:0; }
@@ -619,7 +648,7 @@ $('btnResetPlat').addEventListener('click', e => {
   S.plats = clone(DEFAULT_PLATS); S.buyProfit=1000; S.buyRate=30; S.maybeProfit=300; saveS(); renderSettings(); toast('初期値に戻しました');
 });
 $('btnExport').addEventListener('click', async () => {
-  const t = JSON.stringify({history:H, market:M}, null, 1);
+  const t = JSON.stringify({history:H, market:M, jandict:J}, null, 1);
   $('aiText').value = t; $('aiOpen').style.display='none';
   const ok = await copyText(t);
   $('aiStatus').className = 'status ' + (ok?'ok':'ng');
@@ -723,12 +752,26 @@ function applyPrice(c){
   addMarket(c.val, 'AI', c.line); autoKey = itemKey();
   compute(); lookupPast();
 }
+// AIの回答の「商品名：」「型番：」を空欄に入れる
+function parseIdentity(text){
+  const t = String(text||'').normalize('NFKC');
+  const pick = label => { const m = t.match(new RegExp('^[\\s>*・\\-#]*\\**' + label + '\\**\\s*[:：]\\s*(.+)$', 'm')); if(!m) return ''; return m[1].replace(/\*\*/g,'').replace(/[「」]/g,'').trim().slice(0, 120); };
+  const nm = pick('商品名'), md = pick('型番');
+  const got = [];
+  if(nm && !/^(不明|未入力|\(未入力\)|-|ー)$/.test(nm) && !F.name.trim()){ F.name = nm; $('name').value = nm; got.push('商品名'); }
+  if(md && !/^(不明|未入力|\(未入力\)|-|ー|なし)$/.test(md) && !F.model.trim()){ F.model = md; $('model').value = md; got.push('型番'); }
+  if(!got.length) return '';
+  save(KD, F); updateLinks(); lookupPast();
+  return 'AIの回答から' + got.join('と') + 'を入れました';
+}
 function runParse(showEmpty){
   const t = $('aiAns').value; F.ai = t; save(KD,F);
   const out = $('parseOut');
   if(!t.trim()){ out.innerHTML = ''; return; }
+  const idf = parseIdentity(t);
   const cs = parsePrices(t);
-  if(!cs.length){ if(showEmpty) out.innerHTML = '<div class="res muted">金額（〇〇円）が見つかりませんでした。想定売値に手で入れてください。</div>'; return; }
+  if(!cs.length){ if(showEmpty) out.innerHTML = '<div class="res muted">' + (idf ? esc(idf) + '<br>' : '') + '金額（〇〇円）が見つかりませんでした。想定売値に手で入れてください。</div>'; return; }
+  if(idf) setTimeout(() => { const d = document.createElement('div'); d.className = 'res'; d.textContent = idf; out.prepend(d); }, 0);
   applyPrice(cs[0]);
   const draw = sel => {
     out.innerHTML = `<div class="res">想定売値に <b>${yen(sel.val)}</b> を入れました${keyword()?'（相場として保存）':''}<div class="muted">${esc(sel.line.slice(0,80))}</div></div>`
@@ -758,12 +801,109 @@ function onCode(code){
   if(!janOk(code)) return false;
   closeScan();
   if(navigator.vibrate) try{ navigator.vibrate(80); }catch(e){}
+  const prev = (F.jan||'').trim();
+  if(prev && prev !== code){ // 別の商品を読んだら、前の商品の名前・売値は消す
+    F.name=''; F.model=''; F.price=''; F.ov={}; F.ai=''; editingId=null; autoKey='';
+    $('name').value=''; $('model').value=''; $('price').value=''; $('aiAns').value=''; $('parseOut').innerHTML=''; $('btnSave').textContent='履歴に保存';
+  }
   F.jan = code; $('jan').value = code;
-  if(!F.model.trim()){ F.model = code; $('model').value = code; }
   $('q').value = code;
-  changed(); toast('JAN ' + code + ' を読み取りました');
+  changed();
+  resolveJan(code);
   return true;
 }
+// 自分の履歴・相場から同じJANの商品名と型番を探して、空欄だけ埋める
+function fillFromJan(code){
+  const j = norm(code); if(!j) return false;
+  const rec = H.find(h => norm(h.jan) === j && (h.name || (h.model && norm(h.model) !== j)))
+           || M.find(m => norm(m.jan) === j && (m.name || (m.model && norm(m.model) !== j)));
+  if(!rec) return false;
+  let done = false;
+  if(!F.name.trim() && rec.name){ F.name = rec.name; $('name').value = rec.name; done = true; }
+  if(!F.model.trim() && rec.model && norm(rec.model) !== j){ F.model = rec.model; $('model').value = rec.model; done = true; }
+  return done;
+}
+$('jan').addEventListener('change', e => { const c = e.target.value.trim(); if(janOk(c)) resolveJan(c); });
+
+// ---------- JAN → 商品名 ----------
+let janToken = 0, janMiss = '';
+function janStat(cls, html){ const el = $('janStat'); el.className = 'janstat ' + cls; el.innerHTML = html; el.hidden = false; }
+function fillIdentity(name, model){
+  let did = false;
+  if(name && !F.name.trim()){ F.name = name; $('name').value = name; did = true; }
+  if(model && !F.model.trim()){ F.model = model; $('model').value = model; did = true; }
+  if(did) changed();
+  return did;
+}
+function dictPut(jan, name, model, src){
+  jan = String(jan||'').trim(); if(!jan || !name) return;
+  J[jan] = {name: name.slice(0,120), model: (model||'').slice(0,60), src, date: new Date().toISOString()};
+  save(KJ, J);
+}
+function cleanItemName(t){
+  return String(t||'').normalize('NFKC')
+    .replace(/【[^】]*】|\[[^\]]*\]|《[^》]*》|≪[^≫]*≫|＜[^＞]*＞/g, ' ')
+    .replace(/送料無料|送料込み?|あす楽|即納|即日発送|中古|新品|未使用|未開封|ポイント\d+倍|\d+%OFF|クーポン[^\s]*|楽天[^\s]*|メール便[^\s]*|ネコポス[^\s]*/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+async function fetchJSON(url, ms){
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms || 8000);
+  try{ const r = await fetch(url, {signal: ac.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer'}); if(!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+  finally{ clearTimeout(t); }
+}
+async function openbdTitle(isbn){
+  const d = await fetchJSON('https://api.openbd.jp/v1/get?isbn=' + encodeURIComponent(isbn));
+  const b = Array.isArray(d) && d[0]; if(!b || !b.summary) return null;
+  const sm = b.summary; const title = [sm.title, sm.volume].filter(Boolean).join(' ').trim();
+  return title ? {name: title, extra: [sm.author, sm.publisher].filter(Boolean).join('／')} : null;
+}
+async function rakutenName(jan){
+  const q = new URLSearchParams({applicationId: S.rakutenId, keyword: jan, format: 'json', hits: '10', formatVersion: '2', elements: 'itemName'});
+  if(S.rakutenKey) q.set('accessKey', S.rakutenKey);
+  const d = await fetchJSON('https://app.rakuten.co.jp/services/api/IchibaItem/Search/20220601?' + q.toString());
+  if(d && (d.error || d.errors)) throw new Error((d.error_description || d.error || (d.errors && d.errors.errorMessage) || 'error'));
+  const items = (d && d.Items || []).map(x => cleanItemName(x.itemName || (x.Item && x.Item.itemName))).filter(Boolean);
+  if(!items.length) return null;
+  // いちばん短い名前（余計な宣伝文句が少ない）を採用
+  items.sort((a,b) => a.length - b.length);
+  return {name: items.find(n => n.length >= 6) || items[0]};
+}
+async function resolveJan(code){
+  code = String(code||'').trim(); if(!code) return;
+  const my = ++janToken; janMiss = '';
+  // ① 自前辞書
+  const dj = J[code];
+  if(dj){ fillIdentity(dj.name, dj.model); janStat('ok', '商品名：' + esc(dj.name) + '（自前辞書）'); toast('自前辞書から商品名を入れました'); return; }
+  // （過去の履歴・相場にあればそれも使う）
+  if(fillFromJan(code)){ changed(); dictPut(code, F.name.trim(), F.model.trim(), '履歴'); janStat('ok', '商品名：' + esc(F.name) + '（過去の記録）'); toast('過去の記録から商品名を入れました'); return; }
+  const isBook = /^97[89]\d{10}$/.test(code);
+  const errs = [];
+  janStat('', '商品名を調べています…');
+  // ② 本は openBD
+  if(isBook){
+    try{ const r = await openbdTitle(code); if(my !== janToken) return;
+      if(r){ fillIdentity(r.name, ''); dictPut(code, r.name, '', 'openBD'); janStat('ok', '書名：' + esc(r.name) + (r.extra ? '<br><span class="muted">' + esc(r.extra) + '</span>' : '') + '（openBD）'); toast('書名を入れました'); return; }
+    }catch(e){ if(my !== janToken) return; errs.push('openBD に接続できませんでした'); }
+  }
+  // ③ 楽天（アプリIDがあるときだけ）
+  if(S.rakutenId){
+    try{ const r = await rakutenName(code); if(my !== janToken) return;
+      if(r){ fillIdentity(r.name, ''); dictPut(code, r.name, '', '楽天'); janStat('ok', '商品名：' + esc(r.name) + '（楽天）<br><span class="muted">違っていたら商品名を直してください。直した名前を覚えます。</span>'); toast('商品名を入れました'); return; }
+    }catch(e){ if(my !== janToken) return; errs.push('楽天で調べられませんでした（' + esc(String(e.message||e).slice(0,60)) + '）'); }
+  }
+  // ④ 見つからない
+  janMiss = code;
+  janStat('ng', '商品名が見つかりませんでした。' + (errs.length ? '<br>' + errs.join('<br>') : '') + (!S.rakutenId && !isBook ? '<br><span class="muted">設定で楽天のアプリIDを入れると楽天でも調べます。</span>' : '') + '<br>下のボタンで番号を検索して、商品名を入力してください。入力した名前は次回から自動で出ます。');
+}
+// 商品名・型番を手で入れた／直したら、そのJANとの組を自前辞書に保存
+['name','model'].forEach(k => $(k).addEventListener('change', () => {
+  const jn = (F.jan||'').trim(), nm = F.name.trim();
+  if(!jn || !janOk(jn) || !nm) return;
+  const cur = J[jn];
+  if(cur && cur.name === nm && (cur.model||'') === F.model.trim()) return;
+  dictPut(jn, nm, F.model.trim(), '手入力');
+  if(janMiss === jn){ janMiss = ''; janStat('ok', '商品名：' + esc(nm) + '（自前辞書に保存しました）'); }
+}));
 function loadZXing(){
   return new Promise((ok, ng) => {
     if(window.ZXing) return ok(window.ZXing);
@@ -813,7 +953,7 @@ document.addEventListener('visibilitychange', () => { if(document.hidden && scan
 fillForm(); lookupPast(); compute(); updateLinks();
 
 // ---------- 更新の確認 ----------
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.4.0';
 $('curVer').textContent = 'v' + APP_VERSION;
 const verGT = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for(let i=0;i<3;i++){ if((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); } return false; };
